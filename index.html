@@ -72,6 +72,13 @@
   .btn{flex:1;padding:14px;border-radius:14px;border:0;font-size:16px;font-weight:800;background:var(--panel2);color:var(--ink)}
   .btn.red{background:var(--sos);color:#fff}.btn.blue{background:var(--accent);color:#fff}
   .pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  #teamList{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .mrow{display:flex;align-items:center;gap:8px}
+  .mrow input[type=color]{width:40px;height:40px;border:0;border-radius:10px;padding:0;background:none;flex:0 0 40px}
+  .mrow input[type=text]{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--ink);padding:0 10px;font-size:16px}
+  .mrow .id{color:var(--mut);font-size:11px;width:52px;text-align:center}
+  .mrow .del{width:40px;height:40px;border-radius:10px;border:0;background:#3a1f22;color:#ff8a8d;font-size:16px;flex:0 0 40px}
 
   #sos{position:fixed;inset:0;z-index:900;color:#fff;display:none;flex-direction:column;align-items:center;
     justify-content:center;text-align:center;padding:30px;animation:flash 1s infinite alternate}
@@ -100,6 +107,8 @@
 </div>
 
 <div id="fabs">
+  <div class="fab" id="install" title="Установить" style="display:none;background:var(--live);border-color:var(--live)">⬇</div>
+  <div class="fab" id="gear" title="Участники">⚙</div>
   <div class="fab" id="share" title="Пригласить">＋</div>
   <div class="fab" id="loc">◎</div>
   <div class="fab sos" id="sosBtn">SOS</div>
@@ -122,6 +131,14 @@
   <h3>Кто ты?</h3>
   <p>Выбери себя один раз — так семья увидит, где ты.</p>
   <div class="pick" id="pick"></div>
+</div></div>
+
+<div class="modal" id="team"><div class="box">
+  <h3>Участники</h3>
+  <p>Меняй имя и цвет, добавляй и удаляй. Изменения сразу видны всей семье.</p>
+  <div id="teamList"></div>
+  <div class="b2" style="margin-top:12px"><button class="btn" id="addMem">＋ Добавить</button><button class="btn" id="reWho">Сменить, кто я</button></div>
+  <div class="b2" style="margin-top:10px"><button class="btn blue" id="teamClose">Готово</button></div>
 </div></div>
 
 <div id="sos">
@@ -149,6 +166,7 @@ async function rpc(fn,args){
   return r.status===204?null:r.json();
 }
 const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); // имена теперь вводят люди
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500);}
 function ago(ts){if(!ts)return'ещё не было';const s=(Date.now()-new Date(ts))/1000|0;
   if(s<15)return'только что';if(s<60)return s+' сек назад';if(s<3600)return(s/60|0)+' мин назад';
@@ -164,7 +182,7 @@ let people=[],markers={},fitted=false;
 
 function pinIcon(p){const old=!p.at||Date.now()-new Date(p.at)>3600e3;
   return L.divIcon({className:'',iconSize:[46,70],iconAnchor:[23,64],
-    html:`<div class="pin${old?' old':''}"><div class="bubble" style="background:${p.color}">${p.name[0]}</div><div class="tip"></div><div class="nm">${p.name}</div></div>`});}
+    html:`<div class="pin${old?' old':''}"><div class="bubble" style="background:${p.color}">${esc(p.name[0])}</div><div class="tip"></div><div class="nm">${esc(p.name)}</div></div>`});}
 
 async function refresh(){
   try{people=await rpc('get_latest',{});$('netdot').className='dot';}
@@ -176,14 +194,15 @@ async function refresh(){
     if(markers[p.id]){markers[p.id].setLatLng([p.lat,p.lng]).setIcon(pinIcon(p));}
     else markers[p.id]=L.marker([p.lat,p.lng],{icon:pinIcon(p)}).addTo(map);
   }
+  for(const id in markers)if(!withPos.some(p=>p.id===id)){map.removeLayer(markers[id]);delete markers[id];}
   if(!fitted&&withPos.length){fitted=true;map.fitBounds(L.latLngBounds(withPos.map(p=>[p.lat,p.lng])).pad(.3),{maxZoom:15});}
   renderList();
   if(ME===null)showWho();
 }
 function renderList(){
   $('list').innerHTML=people.map(p=>{const moving=p.at&&Date.now()-new Date(p.at)<20e3;
-    return `<div class="row" data-id="${p.id}"><div class="av" style="background:${p.color}">${p.name[0]}</div>
-    <div class="info"><div class="n">${p.name}${p.id===ME?' · это ты':''}</div><div class="s">${p.lat==null?'ещё не делился местом':(moving?'в движении · ':'')+ago(p.at)}</div></div>
+    return `<div class="row" data-id="${p.id}"><div class="av" style="background:${p.color}">${esc(p.name[0])}</div>
+    <div class="info"><div class="n">${esc(p.name)}${p.id===ME?' · это ты':''}</div><div class="s">${p.lat==null?'ещё не делился местом':(moving?'в движении · ':'')+ago(p.at)}</div></div>
     <div class="bat">${p.batt!=null?'🔋 '+p.batt+'%':''}</div></div>`}).join('');
   $('list').querySelectorAll('.row').forEach(r=>r.onclick=()=>{const p=people.find(x=>x.id===r.dataset.id);if(p.lat!=null)map.flyTo([p.lat,p.lng],16);});
 }
@@ -191,7 +210,7 @@ function renderList(){
 // ---- кто я ----
 function showWho(){
   if($('whoami').style.display==='flex')return;
-  $('pick').innerHTML=people.map(p=>`<button class="btn" style="background:${p.color};color:#fff" data-id="${p.id}">${p.name}</button>`).join('')
+  $('pick').innerHTML=people.map(p=>`<button class="btn" style="background:${p.color};color:#fff" data-id="${p.id}">${esc(p.name)}</button>`).join('')
     +`<button class="btn" data-id="">Только смотреть</button>`;
   $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{ME=localStorage.me=b.dataset.id;$('whoami').style.display='none';startGeo();renderList();});
   $('whoami').style.display='flex';
@@ -232,7 +251,7 @@ function renderHist(){
   hWho=hWho||ME||people[0]?.id;
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d;});
   $('days').innerHTML=days.map(d=>`<div class="chip${dayStr(d)===hDay?' on':''}" data-d="${dayStr(d)}">${WD[d.getDay()]} ${d.getDate()}</div>`).join('');
-  $('who').innerHTML=people.map(p=>`<div class="chip${p.id===hWho?' on':''}" data-id="${p.id}" style="${p.id===hWho?'background:'+p.color:''}">${p.name}</div>`).join('');
+  $('who').innerHTML=people.map(p=>`<div class="chip${p.id===hWho?' on':''}" data-id="${p.id}" style="${p.id===hWho?'background:'+p.color:''}">${esc(p.name)}</div>`).join('');
   $('days').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{hDay=c.dataset.d;renderHist();});
   $('who').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{hWho=c.dataset.id;renderHist();});
   drawRoute();
@@ -242,14 +261,14 @@ async function drawRoute(){
   clearRoute();const p=people.find(x=>x.id===hWho);if(!p)return;
   $('histnote').textContent='Загружаю…';
   let pts;try{pts=await rpc('get_track',{member:hWho,day:hDay});}catch(e){$('histnote').textContent='Нет связи';return;}
-  if(!pts.length){$('histnote').innerHTML=`<b>${p.name}</b>: за этот день точек нет. История хранится 7 дней.`;return;}
+  if(!pts.length){$('histnote').innerHTML=`<b>${esc(p.name)}</b>: за этот день точек нет. История хранится 7 дней.`;return;}
   const ll=pts.map(x=>[x.lat,x.lng]);routeLayer=L.layerGroup().addTo(map);
   L.polyline(ll,{color:p.color,weight:5,opacity:.9}).addTo(routeLayer);
   const t=x=>new Date(x).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
   L.circleMarker(ll[0],{radius:7,color:'#fff',weight:2,fillColor:p.color,fillOpacity:1}).addTo(routeLayer).bindTooltip('старт '+t(pts[0].at));
   L.circleMarker(ll.at(-1),{radius:7,color:'#fff',weight:2,fillColor:p.color,fillOpacity:1}).addTo(routeLayer).bindTooltip('последняя '+t(pts.at(-1).at));
   map.fitBounds(L.latLngBounds(ll).pad(.2),{maxZoom:16});
-  $('histnote').innerHTML=`<b>${p.name}</b>: ${pts.length} точек, ${t(pts[0].at)}–${t(pts.at(-1).at)}. Старше 7 дней удаляется само.`;
+  $('histnote').innerHTML=`<b>${esc(p.name)}</b>: ${pts.length} точек, ${t(pts[0].at)}–${t(pts.at(-1).at)}. Старше 7 дней удаляется само.`;
 }
 
 // ---- SOS ----
@@ -277,6 +296,46 @@ async function checkSos(){
 function closeSos(){seen.push(sosShown);localStorage.seenSos=JSON.stringify(seen.slice(-50));$('sos').style.display='none';}
 $('sosClose').onclick=closeSos;
 $('sosGo').onclick=()=>{const d=$('sos').dataset;closeSos();if(d.lat!=='null')map.flyTo([+d.lat,+d.lng],17);};
+
+// ---- участники: сами меняют имя/цвет, добавляют, удаляют ----
+function renderTeam(){
+  $('teamList').innerHTML=people.map(p=>`<div class="mrow" data-id="${p.id}">
+    <input type="color" value="${p.color}"><input type="text" maxlength="30" value="${esc(p.name)}">
+    <span class="id" title="для OwnTracks: UserID">${p.id}</span><button class="del">✕</button></div>`).join('');
+  $('teamList').querySelectorAll('.mrow').forEach(r=>{
+    const [col,nm]=r.querySelectorAll('input');
+    const save=async()=>{const v=nm.value.trim();if(!v){toast('Имя не может быть пустым');return;}
+      try{await rpc('save_member',{mid:r.dataset.id,mname:v,mcolor:col.value});toast('Сохранено');refresh();}
+      catch(e){toast('Не сохранилось: '+e.message);}};
+    nm.onchange=save;col.onchange=save;
+    r.querySelector('.del').onclick=async()=>{
+      const p=people.find(x=>x.id===r.dataset.id);
+      if(!confirm(`Удалить «${p.name}»? Его история и точки тоже удалятся.`))return;
+      try{await rpc('delete_member',{mid:p.id});if(p.id===ME){ME=null;localStorage.removeItem('me');}
+        if(markers[p.id]){map.removeLayer(markers[p.id]);delete markers[p.id];}
+        await refresh();renderTeam();}catch(e){toast('Не удалилось: '+e.message);}
+    };
+  });
+}
+$('gear').onclick=()=>{renderTeam();$('team').style.display='flex';};
+$('teamClose').onclick=()=>$('team').style.display='none';
+$('addMem').onclick=async()=>{
+  const name=prompt('Имя нового участника');if(!name||!name.trim())return;
+  const col='#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0');
+  try{await rpc('save_member',{mid:'',mname:name.trim(),mcolor:col});await refresh();renderTeam();}
+  catch(e){toast('Не добавилось: '+e.message);}
+};
+$('reWho').onclick=()=>{$('team').style.display='none';ME=null;localStorage.removeItem('me');showWho();};
+
+// ---- установка на телефон как приложение ----
+let installEvt=null;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('install').style.display='flex';});
+if(!standalone&&/iPhone|iPad/.test(navigator.userAgent))$('install').style.display='flex';
+$('install').onclick=async()=>{
+  if(installEvt){installEvt.prompt();await installEvt.userChoice;installEvt=null;$('install').style.display='none';}
+  else alert('Чтобы поставить «Семью» на экран как приложение:\n1. Нажми «Поделиться» внизу Safari (квадрат со стрелкой)\n2. «На экран Домой»\n3. «Добавить»');
+};
 
 // ---- прочее ----
 $('loc').onclick=()=>{if(cur)map.flyTo([cur.lat,cur.lng],16);else toast('Пока не знаю, где ты');};

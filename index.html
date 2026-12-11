@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Семья">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Семья</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--panel2:#1f232c;--ink:#eef1f6;--mut:#8a93a6;
+    --accent:#3b6cf6;--live:#1fa971;--sos:#e5484d;--line:#2a2f3a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,system-ui,sans-serif;overflow:hidden}
+  #map{position:fixed;inset:0;background:#0f1115}
+  .leaflet-container{background:#0f1115;font:inherit}
+  button{font:inherit}
+
+  #top{position:fixed;top:0;left:0;right:0;z-index:600;padding:calc(env(safe-area-inset-top) + 12px) 14px 12px;
+    display:flex;align-items:center;gap:10px;background:linear-gradient(#0f1115ee,#0f111500);pointer-events:none}
+  #top .title{font-size:20px;font-weight:800}
+  #top .live{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:13px;font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--live);animation:pulse 2s infinite}
+  .dot.off{background:#c7863a;animation:none}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #1fa97166}70%{box-shadow:0 0 0 10px #1fa97100}100%{box-shadow:0 0 0 0 #1fa97100}}
+  .spacer{flex:1}
+  #saver{pointer-events:auto;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:999px;
+    padding:6px 10px;background:var(--panel);color:var(--mut)}
+  #saver.on{background:#2a2512;border-color:#4a3f17;color:#e0c56a}
+
+  .pin{display:flex;flex-direction:column;align-items:center}
+  .pin .bubble{width:46px;height:46px;border-radius:50%;border:3px solid #fff;display:flex;align-items:center;
+    justify-content:center;font-weight:800;color:#fff;font-size:16px;box-shadow:0 6px 16px #0008}
+  .pin .tip{width:10px;height:10px;background:#fff;transform:rotate(45deg);margin-top:-6px}
+  .pin .nm{margin-top:3px;font-size:11px;font-weight:700;background:#171a21cc;padding:2px 7px;border-radius:999px;white-space:nowrap}
+  .pin.old .bubble{filter:grayscale(.7);opacity:.6}
+
+  #fabs{position:fixed;right:14px;z-index:600;bottom:calc(var(--sheet,230px) + 14px);display:flex;flex-direction:column;gap:10px}
+  .fab{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    font-size:20px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px #0006}
+  .fab.sos{background:var(--sos);border-color:var(--sos);color:#fff;font-weight:900;font-size:15px}
+
+  #sheet{position:fixed;left:0;right:0;bottom:0;z-index:650;background:var(--panel);border-radius:20px 20px 0 0;
+    box-shadow:0 -10px 30px #0007;padding-bottom:env(safe-area-inset-bottom)}
+  #grab{height:5px;width:40px;background:#3a4150;border-radius:3px;margin:9px auto 4px}
+  #tabs{display:flex;gap:8px;padding:4px 14px 10px}
+  .tab{flex:1;text-align:center;padding:9px;border-radius:12px;background:var(--panel2);color:var(--mut);font-weight:700;font-size:14px}
+  .tab.on{background:var(--accent);color:#fff}
+  #list{max-height:42vh;overflow:auto;padding:0 10px 12px}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 8px;border-radius:14px}
+  .av{width:42px;height:42px;border-radius:50%;flex:0 0 42px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800}
+  .info{flex:1;min-width:0}.info .n{font-weight:700;font-size:15px}.info .s{color:var(--mut);font-size:12.5px;margin-top:2px}
+  .bat{font-size:13px;font-weight:700}
+  #hist{display:none;padding:0 14px 16px}
+  .scroller{display:flex;gap:7px;overflow:auto;padding:2px 0 10px}
+  .chip{flex:0 0 auto;padding:8px 13px;border-radius:12px;background:var(--panel2);color:var(--mut);font-weight:700;font-size:13px}
+  .chip.on{background:var(--accent);color:#fff}
+  #histnote{color:var(--mut);font-size:12.5px;line-height:1.5}
+
+  .modal{position:fixed;inset:0;z-index:850;background:#000a;display:none;align-items:flex-end}
+  .modal .box{background:var(--panel);width:100%;border-radius:20px 20px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 18px)}
+  .modal h3{margin:4px 0 6px;font-size:19px}
+  .modal p{margin:0 0 14px;color:var(--mut);font-size:14px;line-height:1.5}
+  .b2{display:flex;gap:10px}
+  .btn{flex:1;padding:14px;border-radius:14px;border:0;font-size:16px;font-weight:800;background:var(--panel2);color:var(--ink)}
+  .btn.red{background:var(--sos);color:#fff}.btn.blue{background:var(--accent);color:#fff}
+  .pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+
+  #sos{position:fixed;inset:0;z-index:900;color:#fff;display:none;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;padding:30px;animation:flash 1s infinite alternate}
+  @keyframes flash{from{background:#e5484d}to{background:#b4282c}}
+  #sos .big{font-size:64px;font-weight:900;letter-spacing:3px}
+  #sos .nm2{font-size:26px;font-weight:800;margin-top:8px}
+  #sos .adr{opacity:.9;margin-top:6px;font-size:15px}
+  #sos .b2{margin-top:26px;width:100%;max-width:420px}
+  #sos .btn{background:#fff;color:#b4282c}
+
+  #gate{position:fixed;inset:0;z-index:950;background:var(--bg);display:none;flex-direction:column;
+    align-items:center;justify-content:center;padding:30px;text-align:center}
+  #gate h2{margin:0 0 8px}#gate p{color:var(--mut);line-height:1.5;max-width:420px}
+  #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:960;
+    background:#000c;padding:9px 14px;border-radius:12px;font-size:13px;display:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <div class="title">Семья</div>
+  <div class="live"><span class="dot" id="netdot"></span><span id="onl">…</span></div>
+  <div class="spacer"></div>
+  <button id="saver">⚡ 5 сек / 5 мин</button>
+</div>
+
+<div id="fabs">
+  <div class="fab" id="share" title="Пригласить">＋</div>
+  <div class="fab" id="loc">◎</div>
+  <div class="fab sos" id="sosBtn">SOS</div>
+</div>
+
+<div id="sheet">
+  <div id="grab"></div>
+  <div id="tabs"><div class="tab on" data-t="now">Сейчас</div><div class="tab" data-t="hist">История</div></div>
+  <div id="list"></div>
+  <div id="hist"><div class="scroller" id="days"></div><div class="scroller" id="who"></div><div id="histnote"></div></div>
+</div>
+
+<div class="modal" id="ask"><div class="box">
+  <h3>Отправить SOS всей семье?</h3>
+  <p>У всех, у кого открыта «Семья», загорится тревога с твоей точкой. Только для настоящей тревоги.</p>
+  <div class="b2"><button class="btn" id="askNo">Отмена</button><button class="btn red" id="askYes">Отправить SOS</button></div>
+</div></div>
+
+<div class="modal" id="whoami"><div class="box">
+  <h3>Кто ты?</h3>
+  <p>Выбери себя один раз — так семья увидит, где ты.</p>
+  <div class="pick" id="pick"></div>
+</div></div>
+
+<div id="sos">
+  <div class="big">SOS</div><div class="nm2" id="sosName"></div><div class="adr" id="sosAdr"></div>
+  <div class="b2"><button class="btn" id="sosGo">Показать на карте</button><button class="btn" id="sosClose">Я увидел</button></div>
+</div>
+
+<div id="gate"><h2>Семья</h2><p>Открой приложение по ссылке-приглашению от главного в семье. В ссылке зашит ваш семейный ключ.</p></div>
+<div id="toast"></div>
+
+<script>
+const API='https://zcggiehccxtjmcycfnzz.supabase.co/rest/v1/rpc/';
+const PUB='sb_publishable_9XplBiHi14vklHDIl1LUgQ_yrZbL5mn'; // публичный ключ, без семейного ключа ничего не даёт
+
+// семейный ключ из ссылки #k=... → запоминаем
+const hp=new URLSearchParams(location.hash.slice(1));
+if(hp.get('k')){localStorage.k=hp.get('k');history.replaceState(null,'',location.pathname);}
+const K=localStorage.k;
+let ME=localStorage.me||null;
+let saver=localStorage.saver==='1';
+
+async function rpc(fn,args){
+  const r=await fetch(API+fn,{method:'POST',headers:{apikey:PUB,'Content-Type':'application/json'},body:JSON.stringify({k:K,...args})});
+  if(!r.ok)throw new Error((await r.json()).message||r.status);
+  return r.status===204?null:r.json();
+}
+const $=id=>document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500);}
+function ago(ts){if(!ts)return'ещё не было';const s=(Date.now()-new Date(ts))/1000|0;
+  if(s<15)return'только что';if(s<60)return s+' сек назад';if(s<3600)return(s/60|0)+' мин назад';
+  if(s<86400)return(s/3600|0)+' ч назад';return new Date(ts).toLocaleDateString('ru-RU');}
+const dayStr=d=>d.toLocaleDateString('sv-SE'); // YYYY-MM-DD по местному времени
+
+if(!K){$('gate').style.display='flex';throw 0;}
+
+// ---- карта ----
+const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([55.751,37.618],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+let people=[],markers={},fitted=false;
+
+function pinIcon(p){const old=!p.at||Date.now()-new Date(p.at)>3600e3;
+  return L.divIcon({className:'',iconSize:[46,70],iconAnchor:[23,64],
+    html:`<div class="pin${old?' old':''}"><div class="bubble" style="background:${p.color}">${p.name[0]}</div><div class="tip"></div><div class="nm">${p.name}</div></div>`});}
+
+async function refresh(){
+  try{people=await rpc('get_latest',{});$('netdot').className='dot';}
+  catch(e){$('netdot').className='dot off';$('onl').textContent='нет связи';return;}
+  const withPos=people.filter(p=>p.lat!=null);
+  const fresh=withPos.filter(p=>Date.now()-new Date(p.at)<15*60e3).length;
+  $('onl').textContent=`${fresh} из ${people.length} на связи`;
+  for(const p of withPos){
+    if(markers[p.id]){markers[p.id].setLatLng([p.lat,p.lng]).setIcon(pinIcon(p));}
+    else markers[p.id]=L.marker([p.lat,p.lng],{icon:pinIcon(p)}).addTo(map);
+  }
+  if(!fitted&&withPos.length){fitted=true;map.fitBounds(L.latLngBounds(withPos.map(p=>[p.lat,p.lng])).pad(.3),{maxZoom:15});}
+  renderList();
+  if(!ME)showWho();
+}
+function renderList(){
+  $('list').innerHTML=people.map(p=>{const moving=p.at&&Date.now()-new Date(p.at)<20e3;
+    return `<div class="row" data-id="${p.id}"><div class="av" style="background:${p.color}">${p.name[0]}</div>
+    <div class="info"><div class="n">${p.name}${p.id===ME?' · это ты':''}</div><div class="s">${p.lat==null?'ещё не делился местом':(moving?'в движении · ':'')+ago(p.at)}</div></div>
+    <div class="bat">${p.batt!=null?'🔋 '+p.batt+'%':''}</div></div>`}).join('');
+  $('list').querySelectorAll('.row').forEach(r=>r.onclick=()=>{const p=people.find(x=>x.id===r.dataset.id);if(p.lat!=null)map.flyTo([p.lat,p.lng],16);});
+}
+
+// ---- кто я ----
+function showWho(){
+  $('pick').innerHTML=people.map(p=>`<button class="btn" style="background:${p.color};color:#fff" data-id="${p.id}">${p.name}</button>`).join('');
+  $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{ME=localStorage.me=b.dataset.id;$('whoami').style.display='none';startGeo();renderList();});
+  $('whoami').style.display='flex';
+}
+
+// ---- отправка своей точки: едешь → раз в 5 сек, стоишь → раз в 5 мин ----
+let cur=null,lastSent=0,lastSentPos=null,batt=null,watching=false;
+if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>batt=Math.round(b.level*100);u();b.onlevelchange=u;});
+function dist(a,b){const R=6371e3,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r;
+  const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
+async function maybeSend(){
+  if(!cur||!ME)return;
+  const moving=(cur.speed||0)>1.5||(lastSentPos&&dist(lastSentPos,cur)>40);
+  const every=saver?300e3:(moving?5e3:300e3);
+  if(Date.now()-lastSent<every&&lastSentPos)return;
+  lastSent=Date.now();lastSentPos={...cur};
+  try{await rpc('post_point',{member:ME,lat:cur.lat,lng:cur.lng,acc:cur.acc,batt});}catch(e){lastSent=0;}
+}
+function startGeo(){
+  if(watching||!ME||!navigator.geolocation)return;watching=true;
+  navigator.geolocation.watchPosition(p=>{cur={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,speed:p.coords.speed};maybeSend();},
+    e=>toast('Нет доступа к геолокации: разреши в настройках'),{enableHighAccuracy:true,maximumAge:3000});
+}
+setInterval(maybeSend,5000);
+function paintSaver(){$('saver').className=saver?'on':'';$('saver').textContent=saver?'🔋 эконом: 5 мин':'⚡ 5 сек / 5 мин';}
+$('saver').onclick=()=>{saver=!saver;localStorage.saver=saver?'1':'0';paintSaver();toast(saver?'Экономия: точка раз в 5 минут':'Обычный режим: в движении каждые 5 сек');};
+paintSaver();
+
+// ---- вкладки и история ----
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
+  const h=t.dataset.t==='hist';$('hist').style.display=h?'block':'none';$('list').style.display=h?'none':'block';
+  if(h)renderHist();else clearRoute();
+});
+const WD=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+let hDay=dayStr(new Date()),hWho=null,routeLayer=null;
+function renderHist(){
+  hWho=hWho||ME||people[0]?.id;
+  const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d;});
+  $('days').innerHTML=days.map(d=>`<div class="chip${dayStr(d)===hDay?' on':''}" data-d="${dayStr(d)}">${WD[d.getDay()]} ${d.getDate()}</div>`).join('');
+  $('who').innerHTML=people.map(p=>`<div class="chip${p.id===hWho?' on':''}" data-id="${p.id}" style="${p.id===hWho?'background:'+p.color:''}">${p.name}</div>`).join('');
+  $('days').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{hDay=c.dataset.d;renderHist();});
+  $('who').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{hWho=c.dataset.id;renderHist();});
+  drawRoute();
+}
+function clearRoute(){if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;}}
+async function drawRoute(){
+  clearRoute();const p=people.find(x=>x.id===hWho);if(!p)return;
+  $('histnote').textContent='Загружаю…';
+  let pts;try{pts=await rpc('get_track',{member:hWho,day:hDay});}catch(e){$('histnote').textContent='Нет связи';return;}
+  if(!pts.length){$('histnote').innerHTML=`<b>${p.name}</b>: за этот день точек нет. История хранится 7 дней.`;return;}
+  const ll=pts.map(x=>[x.lat,x.lng]);routeLayer=L.layerGroup().addTo(map);
+  L.polyline(ll,{color:p.color,weight:5,opacity:.9}).addTo(routeLayer);
+  const t=x=>new Date(x).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  L.circleMarker(ll[0],{radius:7,color:'#fff',weight:2,fillColor:p.color,fillOpacity:1}).addTo(routeLayer).bindTooltip('старт '+t(pts[0].at));
+  L.circleMarker(ll.at(-1),{radius:7,color:'#fff',weight:2,fillColor:p.color,fillOpacity:1}).addTo(routeLayer).bindTooltip('последняя '+t(pts.at(-1).at));
+  map.fitBounds(L.latLngBounds(ll).pad(.2),{maxZoom:16});
+  $('histnote').innerHTML=`<b>${p.name}</b>: ${pts.length} точек, ${t(pts[0].at)}–${t(pts.at(-1).at)}. Старше 7 дней удаляется само.`;
+}
+
+// ---- SOS ----
+let seen=JSON.parse(localStorage.seenSos||'[]'),sosShown=null;
+$('sosBtn').onclick=()=>{if(!ME)return showWho();$('ask').style.display='flex';};
+$('askNo').onclick=()=>$('ask').style.display='none';
+$('askYes').onclick=async()=>{
+  $('ask').style.display='none';
+  try{await rpc('send_sos',{member:ME,lat:cur?.lat??null,lng:cur?.lng??null});toast('SOS отправлен всей семье');}
+  catch(e){toast('Не отправилось — нет связи. Позвони!');}
+};
+let beepCtx=null;
+function beep(){try{beepCtx=beepCtx||new AudioContext();const o=beepCtx.createOscillator(),g=beepCtx.createGain();
+  o.frequency.value=880;o.connect(g);g.connect(beepCtx.destination);g.gain.value=.3;o.start();o.stop(beepCtx.currentTime+.4);}catch(e){}}
+async function checkSos(){
+  let list;try{list=await rpc('get_sos',{});}catch(e){return;}
+  const s=list.find(x=>!seen.includes(x.id)&&x.member_id!==ME);
+  if(!s||sosShown===s.id)return;sosShown=s.id;
+  const p=people.find(x=>x.id===s.member_id)||{name:s.member_id};
+  $('sosName').textContent=p.name+' нажал(а) SOS';
+  $('sosAdr').textContent=new Date(s.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+(s.lat!=null?' · точка на карте':' · без точки');
+  $('sos').style.display='flex';$('sos').dataset.lat=s.lat;$('sos').dataset.lng=s.lng;
+  if(navigator.vibrate)navigator.vibrate([400,150,400,150,800]);beep();
+}
+function closeSos(){seen.push(sosShown);localStorage.seenSos=JSON.stringify(seen.slice(-50));$('sos').style.display='none';}
+$('sosClose').onclick=closeSos;
+$('sosGo').onclick=()=>{const d=$('sos').dataset;closeSos();if(d.lat!=='null')map.flyTo([+d.lat,+d.lng],17);};
+
+// ---- прочее ----
+$('loc').onclick=()=>{if(cur)map.flyTo([cur.lat,cur.lng],16);else toast('Пока не знаю, где ты');};
+$('share').onclick=async()=>{
+  const link=location.origin+location.pathname+'#k='+K;
+  if(navigator.share)navigator.share({title:'Семья',text:'Открой и выбери себя:',url:link}).catch(()=>{});
+  else{await navigator.clipboard.writeText(link);toast('Ссылка-приглашение скопирована');}
+};
+new ResizeObserver(()=>document.documentElement.style.setProperty('--sheet',$('sheet').offsetHeight+'px')).observe($('sheet'));
+
+refresh();setInterval(refresh,5000);
+checkSos();setInterval(checkSos,5000);
+if(ME)startGeo();
+</script>
+</body>
+</html>

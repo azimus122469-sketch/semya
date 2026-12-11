@@ -140,7 +140,7 @@ const PUB='sb_publishable_9XplBiHi14vklHDIl1LUgQ_yrZbL5mn'; // публичны�
 const hp=new URLSearchParams(location.hash.slice(1));
 if(hp.get('k')){localStorage.k=hp.get('k');history.replaceState(null,'',location.pathname);}
 const K=localStorage.k;
-let ME=localStorage.me||null;
+let ME=localStorage.me??null; // '' = только смотрю
 let saver=localStorage.saver==='1';
 
 async function rpc(fn,args){
@@ -178,7 +178,7 @@ async function refresh(){
   }
   if(!fitted&&withPos.length){fitted=true;map.fitBounds(L.latLngBounds(withPos.map(p=>[p.lat,p.lng])).pad(.3),{maxZoom:15});}
   renderList();
-  if(!ME)showWho();
+  if(ME===null)showWho();
 }
 function renderList(){
   $('list').innerHTML=people.map(p=>{const moving=p.at&&Date.now()-new Date(p.at)<20e3;
@@ -190,7 +190,9 @@ function renderList(){
 
 // ---- кто я ----
 function showWho(){
-  $('pick').innerHTML=people.map(p=>`<button class="btn" style="background:${p.color};color:#fff" data-id="${p.id}">${p.name}</button>`).join('');
+  if($('whoami').style.display==='flex')return;
+  $('pick').innerHTML=people.map(p=>`<button class="btn" style="background:${p.color};color:#fff" data-id="${p.id}">${p.name}</button>`).join('')
+    +`<button class="btn" data-id="">Только смотреть</button>`;
   $('pick').querySelectorAll('button').forEach(b=>b.onclick=()=>{ME=localStorage.me=b.dataset.id;$('whoami').style.display='none';startGeo();renderList();});
   $('whoami').style.display='flex';
 }
@@ -252,7 +254,7 @@ async function drawRoute(){
 
 // ---- SOS ----
 let seen=JSON.parse(localStorage.seenSos||'[]'),sosShown=null;
-$('sosBtn').onclick=()=>{if(!ME)return showWho();$('ask').style.display='flex';};
+$('sosBtn').onclick=()=>{if(!ME){$('whoami').style.display='none';return showWho();}$('ask').style.display='flex';};
 $('askNo').onclick=()=>$('ask').style.display='none';
 $('askYes').onclick=async()=>{
   $('ask').style.display='none';
